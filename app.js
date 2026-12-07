@@ -88,7 +88,7 @@ const speechOf=(text,t)=>text||tblText(t,'、');
 function cleanWord(w){if(!w||typeof w!=='object')w={};return{id:safeId(w.id,'w'),t:String(w.t||''),m:String(w.m||''),n:String(w.n||''),mas:!!w.mas,c:+w.c||0,w:+w.w||0,star:!!w.star,lt:+w.lt||0,ti:cleanRef(w.ti),mi:cleanRef(w.mi),tt:cleanTable(w.tt),mt:cleanTable(w.mt)}}
 function cleanDeck(d){if(!d||typeof d!=='object')return null;return{id:safeId(d.id,'d'),name:String(d.name||'単語帳'),color:fixCol(d.color),createdAt:+d.createdAt||Date.now(),updatedAt:+d.updatedAt||0,words:Array.isArray(d.words)?d.words.map(cleanWord):[],ord:typeof d.ord==='number'&&isFinite(d.ord)?d.ord:(+d.createdAt||Date.now()),folder:typeof d.folder==='string'&&SAFE_ID.test(d.folder)?d.folder:null,lang:{t:cleanLang(d.lang&&d.lang.t),m:cleanLang(d.lang&&d.lang.m)}}}
 const byOrd=(a,b)=>(a.ord-b.ord)||(a.createdAt-b.createdAt);
-function cleanFolder(f){if(!f||typeof f!=='object'||!f.id)return null;return{id:safeId(f.id,'f'),name:String(f.name||'ファイル'),color:fixCol(f.color),createdAt:+f.createdAt||Date.now()}}
+function cleanFolder(f){if(!f||typeof f!=='object'||!f.id)return null;return{id:safeId(f.id,'f'),name:String(f.name||'ファイル'),color:fixCol(f.color),createdAt:+f.createdAt||Date.now(),parent:typeof f.parent==='string'&&SAFE_ID.test(f.parent)?f.parent:null}}
 const NATIVE=!!(window.Capacitor&&typeof Capacitor.isNativePlatform==='function'&&Capacitor.isNativePlatform());
 const P=NATIVE&&Capacitor.Plugins?Capacitor.Plugins:{};
 /* IndexedDB: kv (app state) + photos (image blobs) */
@@ -105,6 +105,15 @@ function loadState(s){if(s&&Array.isArray(s.decks)){S.decks=s.decks.map(cleanDec
 const folderById=id=>S.folders.find(f=>f.id===id);
 const deckFolder=d=>d&&d.folder&&folderById(d.folder)?d.folder:null;
 const decksIn=fid=>S.decks.filter(d=>deckFolder(d)===fid);
+/* folders inside folders: parent link, cycle-safe */
+function fParent(f){if(!f||!f.parent)return null;const seen=new Set([f.id]);let p=folderById(f.parent);const top=p;
+  while(p){if(seen.has(p.id))return null;seen.add(p.id);p=p.parent?folderById(p.parent):null}return top?top.id:null}
+const subFolders=pid=>S.folders.filter(f=>fParent(f)===(pid||null));
+function folderPath(fid){const o=[];let f=folderById(fid);const seen=new Set();while(f&&!seen.has(f.id)){seen.add(f.id);o.unshift(f);const p=fParent(f);f=p?folderById(p):null}return o}
+function descIds(fid){const out=new Set([fid]);let grew=true;while(grew){grew=false;for(const f of S.folders){const p=fParent(f);if(p&&out.has(p)&&!out.has(f.id)){out.add(f.id);grew=true}}}return out}
+const decksDeep=fid=>{const ids=descIds(fid);return S.decks.filter(d=>ids.has(deckFolder(d)))};
+function folderTree(skip){const o=[];const walk=(pid,dep)=>{for(const f of subFolders(pid)){if(skip&&skip.has(f.id))continue;o.push({f,dep});walk(f.id,dep+1)}};walk(null,0);return o}
+const pathName=fid=>folderPath(fid).map(f=>f.name).join(' › ');
 function saveFolders(){S.foldersAt=Date.now();saveLocal();queue('folders')}
 let prefs=Object.assign({red:false,range:'all',order:'rand',dir:'tm',count:'20',tmode:'quiz',cardDir:'tm',theme:'dark',align:'center',vol:80,sfx:false,remind:false,remindAt:'20:00',lastDeck:null},lsGet(LP)||{});
 const savePrefs=()=>lsSet(LP,prefs);
@@ -209,22 +218,26 @@ function renderHome(){
 function homeLists(){
   if(!S.decks.length&&!S.folders.length)return emptyHome();
   const loose=S.decks.filter(d=>!deckFolder(d));let out='';
-  if(S.folders.length)out+=`<h2>ファイル${S.folders.length>1?'<small>長押しで並び替え</small>':''}</h2><div class="decks" data-sort="folders">${S.folders.map(folderCard).join('')}</div>`;
-  if(loose.length)out+=`<h2 class="${S.folders.length?'sec2':''}">単語帳${loose.length>1?'<small>長押しで並び替え</small>':''}</h2><div class="decks" data-sort="decks">${loose.map(deckCard).join('')}</div>`;
+  const top=subFolders(null);
+  if(top.length)out+=`<h2>ファイル${top.length>1?'<small>長押しで並び替え</small>':''}</h2><div class="decks" data-sort="folders">${top.map(folderCard).join('')}</div>`;
+  if(loose.length)out+=`<h2 class="${top.length?'sec2':''}">単語帳${loose.length>1?'<small>長押しで並び替え</small>':''}</h2><div class="decks" data-sort="decks">${loose.map(deckCard).join('')}</div>`;
   return out}
 function agg(ds){const t=ds.reduce((a,d)=>a+d.words.length,0),m=ds.reduce((a,d)=>a+d.words.filter(w=>w.mas).length,0);return{t,m,p:t?Math.round(m/t*100):0}}
-function folderCard(f){const ds=decksIn(f.id),s=agg(ds);return`<div class="deck folder" role="button" tabindex="0" data-act="openFolder" data-id="${f.id}" style="--c:${f.color}"><span class="ftile">${ICON.folder}</span><span class="dmain"><b>${esc(f.name)}</b><small>単語帳 ${ds.length}冊 ・ ${s.t}語 ・ 覚えた ${s.p}%</small><span class="bar"><i style="width:${s.p}%"></i></span></span><button class="icon more" data-act="folderMenu" data-id="${f.id}" aria-label="ファイルのメニュー">${ICON.more}</button></div>`}
+function folderCard(f){const ds=decksDeep(f.id),s=agg(ds),nf=subFolders(f.id).length;return`<div class="deck folder" role="button" tabindex="0" data-act="openFolder" data-id="${f.id}" style="--c:${f.color}"><span class="ftile">${ICON.folder}</span><span class="dmain"><b>${esc(f.name)}</b><small>${nf?`ファイル ${nf} ・ `:''}単語帳 ${ds.length}冊 ・ ${s.t}語 ・ 覚えた ${s.p}%</small><span class="bar"><i style="width:${s.p}%"></i></span></span><button class="icon more" data-act="folderMenu" data-id="${f.id}" aria-label="ファイルのメニュー">${ICON.more}</button></div>`}
 function deckCard(d){const s=stats(d);return`<div class="deck" role="button" tabindex="0" data-act="openDeck" data-id="${d.id}" style="--c:${d.color}"><span class="spine"></span><span class="dmain"><b>${esc(d.name)}</b><small>${s.t}語 ・ 覚えた ${s.m}語</small><span class="bar"><i style="width:${s.p}%"></i></span></span><span class="pct">${s.p}<small>%</small></span><button class="icon more" data-act="deckMenu" data-id="${d.id}" aria-label="単語帳のメニュー">${ICON.more}</button></div>`}
 function renderFolder(){
   const f=folderById(view.id);if(!f){view={name:'home'};return renderHome()}
-  const ds=decksIn(f.id),s=agg(ds);
-  return`<header class="top"><button class="icon" data-act="home" aria-label="戻る">${ICON.back}</button><h1 class="ttl">${esc(f.name)}</h1><button class="icon" data-act="folderMenu" data-id="${f.id}" aria-label="メニュー">${ICON.more}</button></header>
+  const ds=decksIn(f.id),subs=subFolders(f.id),all=decksDeep(f.id),s=agg(all),path=folderPath(f.id);
+  return`<header class="top"><button class="icon" data-act="folderBack" aria-label="戻る">${ICON.back}</button><h1 class="ttl">${esc(f.name)}</h1><button class="icon" data-act="folderMenu" data-id="${f.id}" aria-label="メニュー">${ICON.more}</button></header>
   <main class="pad" style="--c:${f.color}">
-    <section class="prog"><span class="ftile">${ICON.folder}</span><div class="ptxt"><b>単語帳 ${ds.length}冊 ・ ${s.t}語</b><span>覚えた ${s.m}語（${s.p}%）</span></div><div class="ringwrap">${ring(s.p,56,6,f.color)}<b style="font-size:13px">${s.p}<small>%</small></b></div></section>
-    ${ds.length?`${ds.length>1?'<h2 style="margin-top:4px">単語帳<small>長押しで並び替え</small></h2>':''}<div class="decks" data-sort="decks">${ds.map(deckCard).join('')}</div><button class="btn ghost wide" style="margin-top:14px" data-act="addToFolder" data-id="${f.id}">${ICON.move}ほかの単語帳をここに移動</button>`
-      :`<div class="empty"><div class="ftile lg">${ICON.folder}</div><h3>まだ単語帳がありません</h3><p>新しく作るか、ほかの単語帳を<br>このファイルに移動しましょう。</p><div class="row"><button class="btn primary" data-act="newDeckHere">${ICON.plus}単語帳を作成</button><button class="btn ghost" data-act="addToFolder" data-id="${f.id}">${ICON.move}単語帳を移動してくる</button></div></div>`}
+    ${path.length>1?`<nav class="crumbs" aria-label="場所"><button data-act="home">ホーム</button>${path.slice(0,-1).map(p=>`<span>›</span><button data-act="openFolder" data-id="${p.id}">${esc(p.name)}</button>`).join('')}<span>›</span><b>${esc(f.name)}</b></nav>`:''}
+    <section class="prog"><span class="ftile">${ICON.folder}</span><div class="ptxt"><b>${subs.length?`ファイル ${subs.length} ・ `:''}単語帳 ${all.length}冊 ・ ${s.t}語</b><span>覚えた ${s.m}語（${s.p}%）</span></div><div class="ringwrap">${ring(s.p,56,6,f.color)}<b style="font-size:13px">${s.p}<small>%</small></b></div></section>
+    ${subs.length?`<h2 style="margin-top:4px">ファイル${subs.length>1?'<small>長押しで並び替え</small>':''}</h2><div class="decks" data-sort="folders">${subs.map(folderCard).join('')}</div>`:''}
+    ${ds.length?`${ds.length>1||subs.length?`<h2 class="${subs.length?'sec2':''}" style="margin-top:4px">単語帳${ds.length>1?'<small>長押しで並び替え</small>':''}</h2>`:''}<div class="decks" data-sort="decks">${ds.map(deckCard).join('')}</div>`:''}
+    ${ds.length||subs.length?`<div class="row2"><button class="btn ghost" data-act="addToFolder" data-id="${f.id}">${ICON.move}単語帳をここに移動</button><button class="btn ghost" data-act="addFolderTo" data-id="${f.id}">${ICON.folder}ファイルをここに移動</button></div>`
+      :`<div class="empty"><div class="ftile lg">${ICON.folder}</div><h3>まだ何も入っていません</h3><p>単語帳やファイルを新しく作るか、<br>ほかの場所から移動しましょう。</p><div class="row"><button class="btn primary" data-act="newDeckHere">${ICON.plus}単語帳を作成</button><button class="btn ghost" data-act="newFolderHere">${ICON.folder}ファイルを作成</button></div><div class="row" style="margin-top:8px"><button class="btn ghost" data-act="addToFolder" data-id="${f.id}">${ICON.move}単語帳を移動</button><button class="btn ghost" data-act="addFolderTo" data-id="${f.id}">${ICON.move}ファイルを移動</button></div></div>`}
   </main>
-  <button class="fab" data-act="newDeckHere" aria-label="このファイルに単語帳を作成">${ICON.plus}</button>`}
+  <button class="fab" data-act="newItem" aria-label="このファイルに新しく作成">${ICON.plus}</button>`}
 function emptyHome(){return`<div class="empty">
   <img class="art" src="icon.png" alt="">
   <h3>最初の単語帳をつくろう</h3>
@@ -515,7 +528,8 @@ function pullable(){const sh=$('#modal .sheet');if(!sh)return;sh.classList.add('
 function closeModal(){const m=$('#modal');m.classList.remove('show');modalTimer=setTimeout(()=>{m.classList.remove('open');m.innerHTML=''},230)}
 const mh=t=>`<div class="mh"><h3>${t}</h3><button type="button" class="icon" data-act="closeModal" aria-label="閉じる">${ICON.x}</button></div>`;
 function confirmDlg(title,msg,label,cb){modalCb=cb;openModal(`${mh(title)}<p class="muted">${msg}</p><div class="mf"><button class="btn ghost" data-act="closeModal">キャンセル</button><button class="btn primary" style="background:var(--ng)" data-act="confirmOk">${label}</button></div>`)}
-function folderSelect(sel){return S.folders.length?`<label class="fld"><span>ファイル</span><select name="folder"><option value="">ファイルに入れない（ホーム）</option>${S.folders.map(f=>`<option value="${f.id}" ${sel===f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label>`:''}
+const treeOpt=(f,dep,sel)=>`<option value="${f.id}" ${sel===f.id?'selected':''}>${'　'.repeat(dep)}${dep?'└ ':''}${esc(f.name)}</option>`;
+function folderSelect(sel){return S.folders.length?`<label class="fld"><span>ファイル</span><select name="folder"><option value="">ファイルに入れない（ホーム）</option>${folderTree().map(({f,dep})=>treeOpt(f,dep,sel)).join('')}</select></label>`:''}
 function openDeckForm(id,inFolder){const d=id?deckById(id):null,col=d?d.color:COLORS[S.decks.length%COLORS.length];
   openModal(`<form id="deckform" data-id="${id||''}" data-folder="${esc(d?(deckFolder(d)||''):(inFolder||''))}">${mh(d?'単語帳を編集':'新しい単語帳')}
   <label class="fld"><span>名前</span><input name="name" required maxlength="40" value="${esc(d?d.name:'')}" placeholder="例：英検2級、TOEIC、古文単語" autofocus autocomplete="off"></label>
@@ -525,20 +539,30 @@ function openDeckForm(id,inFolder){const d=id?deckById(id):null,col=d?d.color:CO
   <label class="fld"><span>裏の読み上げ言語</span><select name="lm">${LANGS.map(([v,l])=>`<option value="${v}" ${(d?d.lang.m:'auto')===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
   <div class="mf"><button class="btn primary" type="submit">${d?'保存':'作成'}</button></div></form>`)}
 let pendingMove=null;
-function openFolderForm(id,moveDeck){const f=id?folderById(id):null,col=f?f.color:COLORS[(S.folders.length+2)%COLORS.length];pendingMove=moveDeck||null;
+function openFolderForm(id,moveDeck,parent){const f=id?folderById(id):null,col=f?f.color:COLORS[(S.folders.length+2)%COLORS.length];pendingMove=moveDeck||null;
+  const par=f?fParent(f):(parent||null),opts=folderTree(f?descIds(f.id):null);
   openModal(`<form id="folderform" data-id="${id||''}">${mh(f?'ファイルを編集':'新しいファイル')}
   <p class="muted" style="margin-top:-4px">${f?'':'同じ種類の単語帳をまとめておけます（例：英語、資格、古文）。'}</p>
   <label class="fld"><span>ファイル名</span><input name="name" required maxlength="40" value="${esc(f?f.name:'')}" placeholder="例：英語、資格試験、国語" autofocus autocomplete="off"></label>
   <div class="fld"><span>カラー</span><div class="swatches">${COLORS.map(c=>`<label><input type="radio" name="color" value="${c}" ${c===col?'checked':''}><i style="background:${c}"></i></label>`).join('')}</div></div>
+  ${opts.length?`<label class="fld"><span>入れる場所</span><select name="parent"><option value="">ホーム</option>${opts.map(({f:x,dep})=>treeOpt(x,dep,par)).join('')}</select></label>`:''}
   <div class="mf"><button class="btn primary" type="submit">${f?'保存':'作成'}</button></div></form>`)}
 const miStyle=c=>`style="--c:${c}"`;
 function openMoveDeck(id){const d=deckById(id);if(!d)return;const cf=deckFolder(d),chk=`<span class="chk">${ICON.check}</span>`;
   openModal(`${mh('ファイルに移動')}<p class="muted" style="margin-top:-4px">「${esc(d.name)}」の移動先を選んでください。</p><div class="menu big">
    <button data-act="moveTo" data-id="${id}" data-f="" class="${cf?'':'cur'}"><span class="mi">${ICON.home}</span><span>ファイルに入れない<small>ホームに表示</small></span>${cf?'':chk}</button>
-   ${S.folders.map(f=>`<button data-act="moveTo" data-id="${id}" data-f="${f.id}" class="${cf===f.id?'cur':''}"><span class="mi" ${miStyle(f.color)}>${ICON.folder}</span><span>${esc(f.name)}<small>単語帳 ${decksIn(f.id).length}冊</small></span>${cf===f.id?chk:''}</button>`).join('')}
+   ${folderTree().map(({f,dep})=>`<button data-act="moveTo" data-id="${id}" data-f="${f.id}" class="${cf===f.id?'cur':''}" style="--dep:${dep}"><span class="mi" ${miStyle(f.color)}>${ICON.folder}</span><span>${esc(f.name)}<small>${dep?esc(pathName(fParent(f)))+' の中 ・ ':''}単語帳 ${decksIn(f.id).length}冊</small></span>${cf===f.id?chk:''}</button>`).join('')}
    <button data-act="newFolderMove" data-id="${id}"><span class="mi">${ICON.plus}</span><span>新しいファイルを作って移動</span></button></div>`)}
 function openAddToFolder(fid){const f=folderById(fid);if(!f)return;const others=S.decks.filter(d=>deckFolder(d)!==fid);
-  openModal(`${mh('「'+esc(f.name)+'」に移動')}${others.length?`<p class="muted" style="margin-top:-4px">タップした単語帳をこのファイルに移動します。</p><div class="menu big">${others.map(d=>{const of=deckFolder(d);return`<button data-act="moveHere" data-id="${d.id}" data-f="${fid}"><span class="mi" ${miStyle(d.color)}>${ICON.cards}</span><span>${esc(d.name)}<small>${of?'ファイル「'+esc(folderById(of).name)+'」':'ホーム'} ・ ${d.words.length}語</small></span></button>`}).join('')}</div>`:'<p class="muted">ほかに移動できる単語帳はありません。</p>'}`)}
+  openModal(`${mh('「'+esc(f.name)+'」に移動')}${others.length?`<p class="muted" style="margin-top:-4px">タップした単語帳をこのファイルに移動します。</p><div class="menu big">${others.map(d=>{const of=deckFolder(d);return`<button data-act="moveHere" data-id="${d.id}" data-f="${fid}"><span class="mi" ${miStyle(d.color)}>${ICON.cards}</span><span>${esc(d.name)}<small>${of?'ファイル「'+esc(pathName(of))+'」':'ホーム'} ・ ${d.words.length}語</small></span></button>`}).join('')}</div>`:'<p class="muted">ほかに移動できる単語帳はありません。</p>'}`)}
+function openMoveFolder(id){const f=folderById(id);if(!f)return;const cp=fParent(f),bad=descIds(f.id),chk=`<span class="chk">${ICON.check}</span>`;
+  openModal(`${mh('ファイルを移動')}<p class="muted" style="margin-top:-4px">「${esc(f.name)}」の移動先を選んでください。中の単語帳やファイルも一緒に移動します。</p><div class="menu big">
+   <button data-act="moveFolderTo" data-id="${id}" data-f="" class="${cp?'':'cur'}"><span class="mi">${ICON.home}</span><span>ホーム<small>いちばん上に置く</small></span>${cp?'':chk}</button>
+   ${folderTree(bad).map(({f:x,dep})=>`<button data-act="moveFolderTo" data-id="${id}" data-f="${x.id}" class="${cp===x.id?'cur':''}" style="--dep:${dep}"><span class="mi" ${miStyle(x.color)}>${ICON.folder}</span><span>${esc(x.name)}<small>${dep?esc(pathName(fParent(x)))+' の中':'ホーム'}</small></span>${cp===x.id?chk:''}</button>`).join('')}</div>`);pullable()}
+function openAddFolderTo(fid){const f=folderById(fid);if(!f)return;const anc=new Set(folderPath(fid).map(x=>x.id));
+  const others=S.folders.filter(x=>x.id!==fid&&fParent(x)!==fid&&!anc.has(x.id));
+  openModal(`${mh('「'+esc(f.name)+'」に移動')}${others.length?`<p class="muted" style="margin-top:-4px">タップしたファイルを、中身ごとこのファイルの中に移動します。</p><div class="menu big">${others.map(x=>{const p=fParent(x);return`<button data-act="folderHere" data-id="${x.id}" data-f="${fid}"><span class="mi" ${miStyle(x.color)}>${ICON.folder}</span><span>${esc(x.name)}<small>${p?'ファイル「'+esc(pathName(p))+'」の中':'ホーム'} ・ 単語帳 ${decksDeep(x.id).length}冊</small></span></button>`}).join('')}</div>`:'<p class="muted">ここに移動できるファイルはありません。</p>'}`);pullable()}
+function setParent(f,pid){if(!f)return false;pid=pid||null;if(pid&&descIds(f.id).has(pid))return false;f.parent=pid;saveFolders();return true}
 function afterDeckGone(d){if(view.name==='deck'&&view.id===d.id){const f=deckFolder(d);go(f?{name:'folder',id:f}:{name:'home'})}else render()}
 let wf=null;
 const wfSide=(ref,tbl)=>({ref:ref||null,pending:null,removed:false,table:tbl?cleanTable(JSON.parse(JSON.stringify(tbl))):null});
@@ -641,16 +665,24 @@ const ACT={
   home(){go({name:'home'})},
   openDeck(el){prefs.lastDeck=el.dataset.id;savePrefs();go({name:'deck',id:el.dataset.id,filter:'all',q:''})},
   newDeck(){openDeckForm(null)},
-  newItem(){openModal(`${mh('新規作成')}<div class="menu big"><button data-act="newDeck"><span class="mi">${ICON.cards}</span><span>新しい単語帳<small>単語を登録して学習する</small></span></button><button data-act="newFolder"><span class="mi" ${miStyle('#8B5CF6')}>${ICON.folder}</span><span>新しいファイル<small>同じ種類の単語帳をまとめる</small></span></button><label class="menuitem"><span class="mi" ${miStyle('#2DD4BF')}>${ICON.reset}</span><span>ファイルから読み込む<small>書き出した単語帳・バックアップを追加</small></span><input type="file" id="importFile2" accept=".json,application/json" hidden></label></div>`)},
+  newItem(){const inF=view.name==='folder'&&folderById(view.id),where=inF?`「${esc(inF.name)}」の中に`:'';
+    openModal(`${mh(inF?'このファイルに作成':'新規作成')}<div class="menu big"><button data-act="newDeckHere"><span class="mi">${ICON.cards}</span><span>新しい単語帳<small>${where}単語を登録して学習する</small></span></button><button data-act="newFolderHere"><span class="mi" ${miStyle('#8B5CF6')}>${ICON.folder}</span><span>新しいファイル<small>${inF?where+'ファイルを作ってまとめる':'同じ種類の単語帳をまとめる'}</small></span></button><label class="menuitem"><span class="mi" ${miStyle('#2DD4BF')}>${ICON.reset}</span><span>ファイルから読み込む<small>書き出した単語帳・バックアップを追加</small></span><input type="file" id="importFile2" accept=".json,application/json" hidden></label></div>`)},
   newFolder(){openFolderForm(null)},
+  newFolderHere(){openFolderForm(null,null,view.name==='folder'?view.id:null)},
+  folderBack(){const f=folderById(view.id),p=f&&fParent(f);go(p?{name:'folder',id:p}:{name:'home'})},
+  addFolderTo(el){openAddFolderTo(el.dataset.id)},
+  moveFolder(el){openMoveFolder(el.dataset.id)},
+  moveFolderTo(el){const f=folderById(el.dataset.id);if(!f)return;const pid=el.dataset.f||null;if(!setParent(f,pid)){toast('その場所には移動できません');return}closeModal();render();toast(pid?`「${pathName(pid)}」に移動しました`:'ホームに移動しました')},
+  folderHere(el){const f=folderById(el.dataset.id);if(!f)return;if(!setParent(f,el.dataset.f)){toast('その場所には移動できません');return}render();openAddFolderTo(el.dataset.f);toast(`「${f.name}」を移動しました`)},
   newDeckHere(){openDeckForm(null,view.name==='folder'?view.id:null)},
   openFolder(el){go({name:'folder',id:el.dataset.id})},
   deckBack(){const f=deckFolder(cur());go(f?{name:'folder',id:f}:{name:'home'})},
-  folderMenu(el){const f=folderById(el.dataset.id);if(!f)return;openModal(`${mh(esc(f.name))}<div class="menu"><button data-act="renameFolder" data-id="${f.id}">${ICON.edit}名前・カラーを変更</button><button data-act="addToFolder" data-id="${f.id}">${ICON.move}単語帳をここに移動</button><button class="danger" data-act="delFolder" data-id="${f.id}">${ICON.trash}ファイルを削除</button></div>`)},
+  folderMenu(el){const f=folderById(el.dataset.id);if(!f)return;openModal(`${mh(esc(f.name))}<div class="menu"><button data-act="renameFolder" data-id="${f.id}">${ICON.edit}名前・カラーを変更</button><button data-act="moveFolder" data-id="${f.id}">${ICON.move}このファイルを移動</button><button data-act="addToFolder" data-id="${f.id}">${ICON.cards}単語帳をここに移動</button><button data-act="addFolderTo" data-id="${f.id}">${ICON.folder}ほかのファイルをここに移動</button><button class="danger" data-act="delFolder" data-id="${f.id}">${ICON.trash}ファイルを削除</button></div>`)},
   renameFolder(el){openFolderForm(el.dataset.id)},
   addToFolder(el){openAddToFolder(el.dataset.id)},
-  delFolder(el){const f=folderById(el.dataset.id);if(!f)return;const n=decksIn(f.id).length;
-    confirmDlg('ファイルを削除',`「${esc(f.name)}」を削除します。${n?`中の単語帳${n}冊は削除されず、ホームに移動します。`:''}`,'削除',()=>{decksIn(f.id).forEach(d=>{d.folder=null;saveDeck(d)});S.folders=S.folders.filter(x=>x.id!==f.id);saveFolders();if(view.name==='folder'&&view.id===f.id)go({name:'home'});else render();toast('ファイルを削除しました')})},
+  delFolder(el){const f=folderById(el.dataset.id);if(!f)return;const n=decksIn(f.id).length,subs=subFolders(f.id),p=fParent(f),pn=p?`ファイル「${esc(folderById(p).name)}」`:'ホーム';
+    const inside=[n?`単語帳${n}冊`:'',subs.length?`ファイル${subs.length}個`:''].filter(Boolean).join('と');
+    confirmDlg('ファイルを削除',`「${esc(f.name)}」を削除します。${inside?`中の${inside}は削除されず、${pn}に移動します。`:''}`,'削除',()=>{decksIn(f.id).forEach(d=>{d.folder=p;saveDeck(d)});subs.forEach(x=>{x.parent=p});S.folders=S.folders.filter(x=>x.id!==f.id);saveFolders();if(view.name==='folder'&&view.id===f.id)go(p?{name:'folder',id:p}:{name:'home'});else render();toast('ファイルを削除しました')})},
   moveDeck(){openMoveDeck(menuDeck)},
   moveTo(el){const d=deckById(el.dataset.id);if(!d)return;const fid=el.dataset.f||null;d.folder=fid;saveDeck(d);closeModal();render();toast(fid?`「${folderById(fid).name}」に移動しました`:'ホームに移動しました')},
   newFolderMove(el){openFolderForm(null,el.dataset.id)},
@@ -732,8 +764,9 @@ document.addEventListener('submit',e=>{
     if(f.dataset.id){const d=deckById(f.dataset.id);d.name=name;d.color=color;d.folder=folder;d.lang=lang;saveDeck(d);closeModal();render()}
     else{const d={id:'d'+rid(),name,color,createdAt:Date.now(),updatedAt:0,words:[],folder,lang};S.decks.push(d);saveDeck(d);closeModal();prefs.lastDeck=d.id;savePrefs();go({name:'deck',id:d.id,filter:'all',q:''})}}
   else if(f.id==='folderform'){const name=String(fd.get('name')||'').trim();if(!name)return;const color=String(fd.get('color')||COLORS[0]);
-    if(f.dataset.id){const x=folderById(f.dataset.id);if(x){x.name=name;x.color=color}saveFolders();closeModal();render()}
-    else{const x={id:'f'+rid(),name,color,createdAt:Date.now()};S.folders.push(x);saveFolders();closeModal();
+    let par=fd.has('parent')?(String(fd.get('parent')||'')||null):null;if(par&&!folderById(par))par=null;
+    if(f.dataset.id){const x=folderById(f.dataset.id);if(x){x.name=name;x.color=color;if(!par||!descIds(x.id).has(par))x.parent=par}saveFolders();closeModal();render()}
+    else{const x={id:'f'+rid(),name,color,createdAt:Date.now(),parent:par};S.folders.push(x);saveFolders();closeModal();
       const mv=pendingMove&&deckById(pendingMove);pendingMove=null;
       if(mv){mv.folder=x.id;saveDeck(mv);render();toast(`「${name}」を作って移動しました`)}else go({name:'folder',id:x.id})}}
   else if(f.id==='wordform'){saveWordForm(f,fd,e.submitter)}
@@ -808,7 +841,7 @@ function flipSwap(el,fn){const b=el.offsetTop;fn();const a=el.offsetTop;el.style
 function endDrag(){const{li,ul}=drag;cancelAnimationFrame(drag.raf);drag=null;lastDragEnd=Date.now();
   li.style.transition='transform .15s';li.style.transform='';setTimeout(()=>{li.style.transition='';li.classList.remove('dragging');ul.classList.remove('sorting')},150);document.body.classList.remove('sorting');
   const ids=[...ul.children].map(x=>x.dataset.id).filter(Boolean),set=new Set(ids);
-  if(ul.dataset.sort==='folders'){const nf=ids.map(id=>folderById(id)).filter(Boolean).concat(S.folders.filter(f=>!set.has(f.id)));if(nf.some((f,i)=>f!==S.folders[i])){S.folders=nf;saveFolders()}return}
+  if(ul.dataset.sort==='folders'){const slots=[];S.folders.forEach((f,i)=>{if(set.has(f.id))slots.push(i)});const byId=new Map(S.folders.map(f=>[f.id,f])),nf=S.folders.slice();slots.forEach((s,k)=>{nf[s]=byId.get(ids[k])});if(nf.some((f,i)=>f!==S.folders[i])){S.folders=nf;saveFolders()}return}
   if(ul.dataset.sort==='decks'){const slots=[];S.decks.forEach((d,i)=>{if(set.has(d.id))slots.push(i)});const byId=new Map(S.decks.map(d=>[d.id,d])),nd=S.decks.slice();slots.forEach((s,k)=>{nd[s]=byId.get(ids[k])});
     if(nd.some((d,i)=>d!==S.decks[i])){S.decks=nd;S.decks.forEach((d,i)=>{if(d.ord!==i){d.ord=i;saveDeck(d)}})}return}
   const d=cur();if(!d)return;const slots=[];
@@ -841,7 +874,7 @@ function appBack(){
   if(view.name==='study'){ACT.quit();return true}
   if(view.name==='result'){ACT.backDeck();return true}
   if(view.name==='deck'){ACT.deckBack();return true}
-  if(view.name==='folder'){go({name:'home'});return true}
+  if(view.name==='folder'){ACT.folderBack();return true}
   return false}
 /* PWA / browser: keep one history entry above the first screen so the phone's back button
    (or back gesture) steps back inside the app instead of closing it */

@@ -440,6 +440,12 @@ button.addph{width:100%;text-align:left}
 .menu button.cur{background:var(--accent-soft)}
 .menu .chk{margin-left:auto;color:var(--accent2);display:grid}
 .menu.big button{padding:12px}
+.menu.big button[style*="--dep"]{padding-left:calc(12px + var(--dep,0) * 22px)}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13px;color:var(--muted);margin:0 2px 10px}
+.crumbs button{color:var(--accent2);font-weight:600;padding:2px 0}
+.crumbs b{color:var(--ink);font-weight:700}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.row2 .btn{font-size:13.5px;padding-left:8px;padding-right:8px;white-space:nowrap}
 .fld select{width:100%;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.04) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238CA0C8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center/16px;border:1.5px solid var(--line);border-radius:14px;padding:12px 40px 12px 14px;font-size:16px;color:var(--ink);outline:none}
 .fld select:focus{border-color:var(--accent2)}
 .fld select option{color:#0E1A3A;background:#fff}
