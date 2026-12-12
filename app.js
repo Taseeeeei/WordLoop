@@ -87,7 +87,7 @@ const tblSum=t=>{const s=tblText(t);return s.length>60?s.slice(0,60)+'…':s};
 function tableHTML(t){if(!t)return'';const fs=Math.max(10,Math.min(20,Math.round(24-t.r*.7-t.c*1.3)));let o=`<table class="tbl" style="font-size:${fs}px">`;
   for(let i=0;i<t.r;i++){o+='<tr>';for(let j=0;j<t.c;j++){const cl=(t.th.h===i+1?'tb ':'')+(t.th.v===j+1?'tr':'');o+=`<td class="${cl}">${esc(t.cells[i][j])}</td>`}o+='</tr>'}return o+'</table>'}
 const speechOf=(text,t)=>text||tblText(t,'、');
-function cleanWord(w){if(!w||typeof w!=='object')w={};return{id:safeId(w.id,'w'),t:String(w.t||''),m:String(w.m||''),n:String(w.n||''),mas:!!w.mas,c:+w.c||0,w:+w.w||0,star:!!w.star,lt:+w.lt||0,ti:cleanRef(w.ti),mi:cleanRef(w.mi),tt:cleanTable(w.tt),mt:cleanTable(w.mt)}}
+function cleanWord(w){if(!w||typeof w!=='object')w={};return{id:safeId(w.id,'w'),t:String(w.t||''),m:String(w.m||''),n:String(w.n||''),nt:String(w.nt||''),mas:!!w.mas,c:+w.c||0,w:+w.w||0,star:!!w.star,lt:+w.lt||0,ti:cleanRef(w.ti),mi:cleanRef(w.mi),tt:cleanTable(w.tt),mt:cleanTable(w.mt)}}
 function cleanDeck(d){if(!d||typeof d!=='object')return null;return{id:safeId(d.id,'d'),name:String(d.name||'単語帳'),color:fixCol(d.color),createdAt:+d.createdAt||Date.now(),updatedAt:+d.updatedAt||0,words:Array.isArray(d.words)?d.words.map(cleanWord):[],ord:typeof d.ord==='number'&&isFinite(d.ord)?d.ord:(+d.createdAt||Date.now()),folder:typeof d.folder==='string'&&SAFE_ID.test(d.folder)?d.folder:null,lang:{t:cleanLang(d.lang&&d.lang.t),m:cleanLang(d.lang&&d.lang.m)}}}
 const byOrd=(a,b)=>(a.ord-b.ord)||(a.createdAt-b.createdAt);
 function cleanFolder(f){if(!f||typeof f!=='object'||!f.id)return null;return{id:safeId(f.id,'f'),name:String(f.name||'ファイル'),color:fixCol(f.color),createdAt:+f.createdAt||Date.now(),parent:typeof f.parent==='string'&&SAFE_ID.test(f.parent)?f.parent:null}}
@@ -273,7 +273,7 @@ function renderDeck(){
 function visibleWords(d){
   const q=(view.q||'').trim().toLowerCase();
   let list=d.words.filter(filterFn(view.filter||'all'));
-  if(q)list=list.filter(w=>(w.t+' '+w.m+' '+w.n+' '+tblText(w.tt)+' '+tblText(w.mt)).toLowerCase().includes(q));
+  if(q)list=list.filter(w=>(w.t+' '+w.m+' '+w.n+' '+(w.nt||'')+' '+tblText(w.tt)+' '+tblText(w.mt)).toLowerCase().includes(q));
   const so=deckSort();
   if(so==='shuffle'){const pos=new Map((view.shuf||[]).map((id,i)=>[id,i]));list=list.slice().sort((a,b)=>(pos.has(a.id)?pos.get(a.id):1e9)-(pos.has(b.id)?pos.get(b.id):1e9))}
   else if(so==='asc'||so==='desc'){const key=w=>String(w.t||tblText(w.tt)||'').trim(),dir=so==='desc'?-1:1;
@@ -284,18 +284,19 @@ function listHTML(d){
   if(!d.words.length)return`<div class="words"><div class="nolist">まだ単語がありません。<br>下のボタンから追加しましょう。<br>Excelやスプレッドシートからの貼り付けもOK。</div></div>`;
   if(!list.length)return`<div class="words"><div class="nolist">該当する単語はありません</div></div>`;
   const hint=so==='shuffle'?`<div class="sorthint">${ICON.shuffle}シャッフル表示中 ・ もう一度押すと並べ直し（保存された順番は変わりません）</div>`:so!=='default'?`<div class="sorthint">表の文字で${so==='asc'?'五十音・アルファベット順':'五十音・アルファベットの逆順'}に表示中（漢字は読みではなく文字の順） ・ 保存された順番は変わりません</div>`:list.length>1?`<div class="sorthint">行を長押しで並び替え</div>`:'';
-  if(view.edit)return`${wtoolsHTML(d,list)}${hint}<ul class="words ${so!=='default'?'nosort':''}" id="wl">${list.map(w=>`<li class="word" data-act="editWord" data-id="${w.id}"><span class="dot ${w.mas?'done':weak(w)?'weak':''}"></span><div class="wt"><b>${w.t?esc(w.t):tblHas(w.tt)?`<span class="muted-lbl">${esc(tblSum(w.tt))}</span>`:'<span class="muted-lbl">（写真）</span>'}${tblHas(w.tt)||tblHas(w.mt)?'<span class="tbtag">テーブル</span>':''}</b><span class="mean">${w.m?esc(w.m):tblHas(w.mt)?esc(tblSum(w.mt)):'（写真）'}</span>${w.n?`<small>${esc(w.n)}</small>`:''}</div>${(w.ti||w.mi)?`<img class="thumb ${w.ti?'':'mth'}" src="${esc(src(w.ti||w.mi))}" alt="" loading="lazy">`:''}<button class="star ${w.star?'on':''}" data-act="star" data-id="${w.id}" aria-label="チェック">${ICON.star}</button></li>`).join('')}</ul>`;
+  if(view.edit)return`${wtoolsHTML(d,list)}${hint}<ul class="words ${so!=='default'?'nosort':''}" id="wl">${list.map(w=>`<li class="word" data-act="editWord" data-id="${w.id}"><span class="dot ${w.mas?'done':weak(w)?'weak':''}"></span><div class="wt"><b>${w.t?esc(w.t):tblHas(w.tt)?`<span class="muted-lbl">${esc(tblSum(w.tt))}</span>`:'<span class="muted-lbl">（写真）</span>'}${tblHas(w.tt)||tblHas(w.mt)?'<span class="tbtag">テーブル</span>':''}</b><span class="mean">${w.m?esc(w.m):tblHas(w.mt)?esc(tblSum(w.mt)):'（写真）'}</span>${w.nt||w.n?`<small>${[w.nt,w.n].filter(Boolean).map(esc).join(' ／ ')}</small>`:''}</div>${(w.ti||w.mi)?`<img class="thumb ${w.ti?'':'mth'}" src="${esc(src(w.ti||w.mi))}" alt="" loading="lazy">`:''}<button class="star ${w.star?'on':''}" data-act="star" data-id="${w.id}" aria-label="チェック">${ICON.star}</button></li>`).join('')}</ul>`;
   const pos=new Map(d.words.map((w,i)=>[w.id,i+1])),nw=String(d.words.length).length;
   return`${wtoolsHTML(d,list)}${hint}<ul class="words w2list ${so!=='default'?'nosort':''}" id="wl" style="--nw:${nw}">${list.map(w=>`<li class="word w2" data-id="${w.id}"><span class="wno ${w.mas?'ok':weak(w)?'ng':''}">${pos.get(w.id)}</span><button type="button" class="c2 ${isHid(w.id,'t')?'hid':''}" data-act="cell" data-s="t">${cellHTML(w,'t')}</button><button type="button" class="c2 ${isHid(w.id,'m')?'hid':''}" data-act="cell" data-s="m">${cellHTML(w,'m')}</button></li>`).join('')}</ul>`;
 }
 /* two-column list: tap a cell to show / hide it; the buttons above hide or show a whole column */
-const isHid=(id,s)=>{const o=view.ov&&view.ov[id+':'+s];return o!==undefined?o:!!(view.colHide&&view.colHide[s])};
-function cellHTML(w,s){const t=s==='t'?w.t:w.m,tb=s==='t'?w.tt:w.mt,im=s==='t'?w.ti:w.mi;let c='';
+function visOf(d){if(!prefs.vis||typeof prefs.vis!=='object')prefs.vis={};let v=prefs.vis[d.id];if(!v||typeof v!=='object')v=prefs.vis[d.id]={c:{},o:{}};if(!v.c||typeof v.c!=='object')v.c={};if(!v.o||typeof v.o!=='object')v.o={};return v}
+const isHid=(id,s)=>{const d=cur();if(!d)return false;const v=visOf(d),o=v.o[id+':'+s];return o!==undefined?!!o:!!v.c[s]};
+function cellHTML(w,s){const t=s==='t'?w.t:w.m,tb=s==='t'?w.tt:w.mt,im=s==='t'?w.ti:w.mi,note=s==='t'?w.nt:w.n;let c='',x;
   if(im)c+=`<img class="cthumb" src="${esc(src(im))}" alt="" loading="lazy">`;
-  if(t)c+=`<span class="ctx">${esc(t)}${tblHas(tb)?'<span class="tbtag">テーブル</span>':''}</span>`;
-  else if(tblHas(tb))c+=`<span class="ctx muted-lbl"><span class="tbtag">テーブル</span>${esc(tblSum(tb))}</span>`;
-  else if(im)c+='<span class="ctx muted-lbl">写真</span>';else c+='<span class="ctx muted-lbl">—</span>';
-  return c}
+  if(t)x=`<span class="ctx">${esc(t)}${tblHas(tb)?'<span class="tbtag">テーブル</span>':''}</span>`;
+  else if(tblHas(tb))x=`<span class="ctx muted-lbl"><span class="tbtag">テーブル</span>${esc(tblSum(tb))}</span>`;
+  else if(im)x='<span class="ctx muted-lbl">写真</span>';else x='<span class="ctx muted-lbl">—</span>';
+  return c+`<span class="cwrap">${x}${note?`<small class="cnote">${esc(note)}</small>`:''}</span>`}
 function wtoolsHTML(d,list){
   if(view.edit)return`<div class="wtools" id="wtools"><span class="wthint">タップで編集 ・ ☆でチェック</span><button type="button" class="wtb edit on" data-act="editMode">${ICON.check}完了</button></div>`;
   const all=s=>list.every(w=>!isHid(w.id,s)),b=(s,n)=>{const a=all(s);return`<button type="button" class="wtb ${a?'':'off'}" data-act="colHide" data-s="${s}" aria-pressed="${!a}">${a?ICON.eye:ICON.eyeOff}<span>${a?n+'を隠す':n+'を表示'}</span></button>`};
@@ -306,6 +307,7 @@ function refreshTools(){const d=cur(),el=$('#wtools');if(d&&el)el.outerHTML=wtoo
 /* ---------- study ---------- */
 function sizeCls(t){const lines=String(t).split('\n'),n=Math.max(...lines.map(l=>[...l].length)),k=lines.length,tot=[...t].length;return tot>60||k>=4||n>40?'xs':k===3||n>22||tot>40?'s':k===2||n>11?'m':''}
 function curWord(){const d=deckById(sess.deckId);if(!d)return null;while(sess.i<sess.items.length){const w=d.words.find(x=>x.id===sess.items[sess.i]);if(w)return w;sess.items.splice(sess.i,1)}return null}
+const notesHTML=w=>[w.nt,w.n].filter(Boolean).map(x=>`<div class="note">${esc(x)}</div>`).join('');
 function renderStudy(){
   const d=deckById(sess.deckId),w=d&&curWord();
   if(!w){if(sess.mode==='card'||!sess.res.length){view=Object.assign({},sess.back,{name:'deck',id:sess.deckId});return renderDeck()}view={name:'result',id:sess.deckId};return renderResult()}
@@ -316,8 +318,8 @@ function renderStudy(){
   if(sess.mode==='card'){
     const tm=sess.dir==='tm',q=tm?w.t:w.m,a=tm?w.m:w.t,qi=tm?w.ti:w.mi,ai=tm?w.mi:w.ti,qt=tm?w.tt:w.mt,at=tm?w.mt:w.tt,last=sess.i===n-1,enter=sess.enter||'';sess.enter='';
     body=`<div class="stage"><div class="card3d ${enter}" id="card" style="--c:${d.color}"><div class="flip ${sess.flipped?'on':''}" id="flip">
-      <div class="face"><span class="hint">${tm?'表':'裏'}</span><div class="fbody">${sideHTML(q,qi,qt)}</div><span class="tap">タップで裏返す ・ 左右にスライドで移動</span></div>
-      <div class="face back"><span class="hint">${tm?'裏':'表'}</span><div class="fbody">${sideHTML(a,ai,at)}${q?`<div class="sub">${esc(q)}</div>`:''}${w.n?`<div class="note">${esc(w.n)}</div>`:''}</div></div>
+      <div class="face"><span class="hint">${tm?'表':'裏'}</span><div class="fbody">${sideHTML(q,qi,qt)}${(tm?w.nt:w.n)?`<div class="note">${esc(tm?w.nt:w.n)}</div>`:''}</div><span class="tap">タップで裏返す ・ 左右にスライドで移動</span></div>
+      <div class="face back"><span class="hint">${tm?'裏':'表'}</span><div class="fbody">${sideHTML(a,ai,at)}${q?`<div class="sub">${esc(q)}</div>`:''}${(tm?w.n:w.nt)?`<div class="note">${esc(tm?w.n:w.nt)}</div>`:''}</div></div>
       </div></div>
       <div class="tools"><button class="icon" data-act="speak" aria-label="読み上げ">${ICON.sound}</button><button class="icon" data-act="swapDir" aria-label="表と裏を入れ替え" title="表と裏を入れ替え">${ICON.swap}</button><button class="star ${w.star?'on':''}" data-act="starCur" aria-label="チェック">${ICON.star}</button><button class="mast ${w.mas?'on':''}" data-act="toggleMas" aria-pressed="${w.mas}">${ICON.check}<span>${w.mas?'覚えた':'覚えていない'}</span></button></div></div>
       <div class="nav2"><button class="btn ghost" data-act="cardPrev" ${sess.i===0?'disabled':''}>${ICON.back}前へ</button><button class="btn ${last?'primary':'ghost'}" data-act="cardNext">${last?'完了':'次へ'}${last?ICON.check:ICON.fwd}</button></div>
@@ -325,14 +327,14 @@ function renderStudy(){
   }else if(sess.mode==='quiz'){
     if(sess.optsFor!==sess.i){sess.opts=makeOpts(d,w);sess.optsFor=sess.i;sess.picked=null}
     const tm=sess.dir==='tm',q=tm?w.t:w.m,qi=tm?w.ti:w.mi,qt=tm?w.tt:w.mt,done=sess.picked!=null;
-    body=`<div class="stage" style="justify-content:flex-start;padding-top:10px"><div class="qbox"><span class="hint">正しい答えを選んでください</span>${sideHTML(q,qi,qt)}${done&&w.n?`<div class="note">${esc(w.n)}</div>`:''}<button class="icon" data-act="speak" aria-label="読み上げ">${ICON.sound}</button></div>
+    body=`<div class="stage" style="justify-content:flex-start;padding-top:10px"><div class="qbox"><span class="hint">正しい答えを選んでください</span>${sideHTML(q,qi,qt)}${done?notesHTML(w):''}<button class="icon" data-act="speak" aria-label="読み上げ">${ICON.sound}</button></div>
       <div class="opts">${sess.opts.map((o,i)=>{let c='';if(done){if(o.id===w.id)c='right';else if(i===sess.picked)c='wrong';else c='dim'}return`<button class="opt ${c}" data-act="pick" data-i="${i}"><span class="num">${i+1}</span>${o.img?`<img class="othumb" src="${esc(src(o.img))}" alt="">`:''}${esc(o.text)}</button>`}).join('')}</div>
       ${done&&sess.opts[sess.picked].id!==w.id?`<button class="btn primary wide nextbtn" data-act="next">次へ</button>`:''}</div>
       <div class="kbd">1〜4：選択　Enter：次へ</div>`;
   }else{
     const t=sess.typed;
     const hint=sess.hint&&!t?`<div class="hinttxt">${esc([...w.t].map((ch,i)=>i===0||ch===' '||ch==='\n'?ch:'_').join(''))}</div>`:'';
-    body=`<div class="stage" style="justify-content:flex-start;padding-top:10px"><div class="qbox"><span class="hint">表の内容を入力してください</span>${sideHTML(w.m,w.mi,w.mt)}${hint}${t&&w.n?`<div class="note">${esc(w.n)}</div>`:''}${t?`<button class="icon" data-act="speak" aria-label="読み上げ">${ICON.sound}</button>`:''}</div>
+    body=`<div class="stage" style="justify-content:flex-start;padding-top:10px"><div class="qbox"><span class="hint">表の内容を入力してください</span>${sideHTML(w.m,w.mi,w.mt)}${hint}${t?notesHTML(w):''}${t?`<button class="icon" data-act="speak" aria-label="読み上げ">${ICON.sound}</button>`:''}</div>
       ${t?`<div class="fb ${t.ok?'ok':'ng'}">${t.ok?'正解！':'不正解'}${t.ok?'':`<span class="corr">${esc(w.t)}</span>${t.val?`<span class="yours">あなたの答え：${esc(t.val)}</span>`:''}`}</div><button class="btn primary wide nextbtn" data-act="next">次へ</button>`
       :`<form class="typein" id="typeform"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="答えを入力" enterkeyhint="done"><div class="row"><button type="button" class="btn ghost" data-act="hint">${ICON.bulb}ヒント</button><button type="button" class="btn ghost" data-act="giveup">わからない</button></div><button type="submit" class="btn primary wide">答え合わせ</button></form>`}</div>`;
   }
@@ -618,7 +620,8 @@ function openWordModal(id){const d=cur(),w=id?d.words.find(x=>x.id===id):null;
   openModal(`<form id="wordform" data-id="${id||''}" novalidate>${mh(w?'単語を編集':'単語を追加')}
   <div class="fld"><span>表</span><textarea name="t" class="grow" rows="1" placeholder="表に出す内容（例：日本）" autofocus autocomplete="off" autocapitalize="off" spellcheck="false">${esc(w?w.t:'')}</textarea><div class="phslot" id="ph-t" data-side="t">${phSlot('t')}</div><div class="tblslot" id="tb-t">${tblSlot('t')}</div></div>
   <div class="fld"><span>裏</span><textarea name="m" class="grow" rows="1" placeholder="裏に出す内容（例：東京）" autocomplete="off">${esc(w?w.m:'')}</textarea><span class="hintline">改行もそのままカードに表示されます（保存は「保存」ボタン、PCは Ctrl＋Enter でも可）</span><div class="phslot" id="ph-m" data-side="m">${phSlot('m')}</div><div class="tblslot" id="tb-m">${tblSlot('m')}</div></div>
-  <label class="fld"><span>メモ・例文<i>任意 ・ カードの裏に表示</i></span><textarea name="n" rows="2">${esc(w?w.n:'')}</textarea></label>
+  <label class="fld"><span>表のメモ・例文<i>任意 ・ カードの表に表示</i></span><textarea name="nt" rows="2">${esc(w?w.nt||'':'')}</textarea></label>
+  <label class="fld"><span>裏のメモ・例文<i>任意 ・ カードの裏に表示</i></span><textarea name="n" rows="2">${esc(w?w.n:'')}</textarea></label>
   ${w?`<div class="toggle-row">覚えた<label class="switch"><input type="checkbox" name="mas" ${w.mas?'checked':''}><span></span></label></div><div class="wstat">正解 ${w.c}回 ・ 不正解 ${w.w}回</div>`:''}
   <div class="mf">${w?`<button type="button" class="btn ghost danger" data-act="delWord" data-id="${w.id}">${ICON.trash}削除</button>`:`<button type="submit" class="btn ghost" name="more" value="1">続けて追加</button>`}<button type="submit" class="btn primary">保存</button></div></form>`)}
 // "be動詞の活用 テーブル:主語//現在 n/ I//am" -> text "be動詞の活用" + table   (cells: //, rows: n/, optional "テーブル(横1,縦1):")
@@ -637,16 +640,16 @@ const SEP='|';
 function parseLines(txt){const out=[];let seenLine=false;for(let line of txt.split(/\r?\n/)){line=line.trim();if(!line)continue;
   const p=line.includes('\t')?line.split('\t'):line.split(/[|｜]/);if(p.length<2)continue;
   const q=s=>String(s||'').trim().replace(/^"(.*)"$/s,'$1').replace(/""/g,'"');
-  const F=parseSide(q(p[0])),B=parseSide(q(p[1])),n=p.slice(2).map(q).filter(Boolean).join(' ');
+  const F=parseSide(q(p[0])),B=parseSide(q(p[1])),nt=q(p[2]||''),n=p.slice(3).map(q).filter(Boolean).join(' ');
   const header=!seenLine&&!F.tbl&&/^(単語|英単語|word|term|表|おもて|front)$/i.test(F.text);seenLine=true;
-  if((F.text||F.tbl)&&(B.text||B.tbl)&&!header){const it={t:F.text,m:B.text,n};if(F.tbl)it.tt=F.tbl;if(B.tbl)it.mt=B.tbl;out.push(it)}}return out}
+  if((F.text||F.tbl)&&(B.text||B.tbl)&&!header){const it={t:F.text,m:B.text,n,nt};if(F.tbl)it.tt=F.tbl;if(B.tbl)it.mt=B.tbl;out.push(it)}}return out}
 function openBulk(){openModal(`<form id="bulkform">${mh('まとめて追加')}
-  <p class="muted">1行に1枚ずつ。「表 | 裏」または「表 | 裏 | メモ」のように <b>|</b>（縦線。全角の ｜ も可）で区切ります。Excelやスプレッドシートの2〜3列（3列目はメモ）をそのまま貼り付けることもできます。</p>
+  <p class="muted">1行に1枚ずつ。「表 | 裏 | 表のメモ | 裏のメモ」の順に <b>|</b>（縦線。全角の ｜ も可）で区切ります。メモは省略でき、裏のメモだけ書くときは「表 | 裏 |  | 裏のメモ」のように表のメモを空けます。Excelやスプレッドシートの2〜4列をそのまま貼り付けることもできます。</p>
   <details class="tblhelp"><summary>${ICON.table}テーブルをまとめて追加するには</summary>
     <p>表や裏の欄に <b>テーブル:</b> と書くと、そのあとがテーブルになります。マスは <b>//</b>、行は <b>n/</b> で区切ります。<b>テーブル:</b> より前の文字は、テーブルの上に出る普通の文字になります。</p>
     <code>be動詞 | 活用 テーブル:主語//現在//過去 n/ I//am//was n/ you//are//were</code>
     <p>太線の位置は <b>テーブル(横1,縦1):</b> のように指定できます（横＝何行目の下、縦＝何列目の右、0でなし。省略すると横1）。</p></details>
-  <label class="fld"><textarea name="txt" id="bulktxt" rows="9" placeholder="apple | りんご&#10;日本 | 東京 | 首都&#10;1192年 | 鎌倉幕府 | いいくにつくろう" autofocus></textarea></label>
+  <label class="fld"><textarea name="txt" id="bulktxt" rows="9" placeholder="apple | りんご&#10;日本 | 東京 | 国 | 首都&#10;1192年 | 鎌倉幕府 |  | いいくにつくろう" autofocus></textarea></label>
   <div class="mf"><button class="btn primary" type="submit" id="bulkbtn">0語を追加</button></div></form>`)}
 function openSetup(){const d=cur();if(!d.words.length){toast('まず単語を追加してください');return}
   const c=k=>d.words.filter(filterFn(k)).length;
@@ -670,7 +673,7 @@ function startSession(mode,ids){const d=cur()||deckById(sess&&sess.deckId);
   go({name:'study',id:d.id})}
 function csvOf(d){const q=s=>String(s).replace(/\s*\r?\n\s*/g,' ').replace(/[|｜]/g,'/').trim();
   const side=(t,tb)=>[q(t),tableToText(tb)].filter(Boolean).join(' ');
-  return d.words.map(w=>{const a=[side(w.t,w.tt),side(w.m,w.mt)];if(w.n)a.push(q(w.n));return a.join(' | ')}).join('\n')}
+  return d.words.map(w=>{const a=[side(w.t,w.tt),side(w.m,w.mt)];if(w.nt||w.n)a.push(q(w.nt||''));if(w.n)a.push(q(w.n));return a.join(' | ')}).join('\n')}
 
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2300)}
 
@@ -719,10 +722,10 @@ const ACT={
     else{prefs.deckSort=Object.assign({},prefs.deckSort,{[view.id]:s});if(s==='default')delete prefs.deckSort[view.id];savePrefs()}
     view.sort=s;render()},
   cell(el){const li=el.closest('.word'),d=cur();if(!li||!d)return;const s=el.dataset.s,id=li.dataset.id,hide=!isHid(id,s);
-    view.ov=view.ov||{};view.ov[id+':'+s]=hide;el.classList.toggle('hid',hide);refreshTools();
+    const v=visOf(d),k=id+':'+s;if(hide===!!v.c[s])delete v.o[k];else v.o[k]=hide;savePrefs();el.classList.toggle('hid',hide);refreshTools();
     if(!hide){const w=d.words.find(x=>x.id===id),t=w&&(s==='t'?w.t:w.m);if(t)speak(t,false,d.lang?d.lang[s]:'auto')}},
   colHide(el){const d=cur();if(!d)return;const s=el.dataset.s,list=visibleWords(d),all=list.every(w=>!isHid(w.id,s));
-    view.colHide=view.colHide||{};view.colHide[s]=all;if(view.ov)for(const k of Object.keys(view.ov))if(k.endsWith(':'+s))delete view.ov[k];refreshList()},
+    const v=visOf(d);v.c[s]=all;for(const k of Object.keys(v.o))if(k.endsWith(':'+s))delete v.o[k];savePrefs();refreshList()},
   editMode(){view.edit=!view.edit;refreshList()},
   reveal(el,e){if(!prefs.red){ACT.editWord(el.closest('.word'));return}el.closest('.word').classList.toggle('rv')},
   editWord(el){openWordModal(el.dataset.id)},
@@ -802,7 +805,7 @@ async function storePhoto(p){if(p.blob){const id='p'+rid();await idbSet('photos'
 function delAsset(ref){if(!ref||!ref.p)return;const id=ref.p;setTimeout(()=>{try{if(S.decks.some(d=>d.words.some(w=>(w.ti&&w.ti.p===id)||(w.mi&&w.mi.p===id))))return;idbDel('photos',id).catch(()=>{});if(photoURL[id]){URL.revokeObjectURL(photoURL[id]);delete photoURL[id]}}catch(e){}},0)}
 async function saveWordForm(f,fd,sub){
   if(!wf||wf.busy)return;const d=cur();if(!d)return;
-  const nl=v=>String(v||'').replace(/\r\n?/g,'\n').replace(/[ \t]+\n/g,'\n').trim(),t=nl(fd.get('t')),m=nl(fd.get('m')),n=String(fd.get('n')||'').trim();
+  const nl=v=>String(v||'').replace(/\r\n?/g,'\n').replace(/[ \t]+\n/g,'\n').trim(),t=nl(fd.get('t')),m=nl(fd.get('m')),n=String(fd.get('n')||'').trim(),nt=String(fd.get('nt')||'').trim();
   const has=s=>!!(wf[s].pending||(!wf[s].removed&&wf[s].ref)||tblHas(wf[s].table));
   if(!(t||has('t'))||!(m||has('m'))){toast('表と裏に、それぞれ文字・写真・テーブルのどれかを入れてください');return}
   const cur0=wf;cur0.busy=true;const btns=[...f.querySelectorAll('button[type=submit]')],pb=f.querySelector('.btn.primary[type=submit]'),lbl=pb.textContent;
@@ -813,8 +816,8 @@ async function saveWordForm(f,fd,sub){
       else if(x.removed){refs[s]=null;if(x.ref)old.push(x.ref)}
       else refs[s]=x.ref||null}}
   catch(err){cur0.busy=false;btns.forEach(b=>b.disabled=false);pb.textContent=lbl;toast('写真を保存できませんでした。もう一度お試しください');return}
-  if(f.dataset.id){const w=d.words.find(x=>x.id===f.dataset.id);if(w){w.t=t;w.m=m;w.n=n;w.mas=fd.get('mas')==='on';w.ti=refs.t;w.mi=refs.m;w.tt=trimTbl(cur0.t.table);w.mt=trimTbl(cur0.m.table)}saveDeck(d);old.forEach(delAsset);wf=null;closeModal();render();return}
-  const dup=!!t&&d.words.some(w=>norm(w.t)===norm(t));d.words.push(cleanWord({id:'w'+rid(),t,m,n,ti:refs.t,mi:refs.m,tt:trimTbl(cur0.t.table),mt:trimTbl(cur0.m.table)}));saveDeck(d);render();
+  if(f.dataset.id){const w=d.words.find(x=>x.id===f.dataset.id);if(w){w.t=t;w.m=m;w.n=n;w.nt=nt;w.mas=fd.get('mas')==='on';w.ti=refs.t;w.mi=refs.m;w.tt=trimTbl(cur0.t.table);w.mt=trimTbl(cur0.m.table)}saveDeck(d);old.forEach(delAsset);wf=null;closeModal();render();return}
+  const dup=!!t&&d.words.some(w=>norm(w.t)===norm(t));d.words.push(cleanWord({id:'w'+rid(),t,m,n,nt,ti:refs.t,mi:refs.m,tt:trimTbl(cur0.t.table),mt:trimTbl(cur0.m.table)}));saveDeck(d);render();
   if(sub&&sub.value==='1'&&wf===cur0){f.reset();setTimeout(growAll,0);wf={t:wfSide(null),m:wfSide(null),busy:false};refreshPh('t');refreshPh('m');refreshTb('t');refreshTb('m');btns.forEach(b=>b.disabled=false);pb.textContent=lbl;f.querySelector('[name=t]').focus();toast(dup?'追加しました（表が同じカードがすでにあります）':'追加しました')}
   else{wf=null;closeModal();if(dup)toast('表が同じカードがすでに登録されています')}
 }
