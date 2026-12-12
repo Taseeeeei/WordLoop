@@ -18,6 +18,8 @@ const ICON={
   cloud:'<svg class="i" viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 01-.6-8.96A6 6 0 0118 10a4.25 4.25 0 01-.5 8.5z"/></svg>',
   device:'<svg class="i" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></svg>',
   edit:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>',
+  eye:'<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  eyeOff:'<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.6 9.6 0 0112 6c6 0 9.5 6 9.5 6a16 16 0 01-3.2 3.9M6.3 7.6A15.8 15.8 0 002.5 12s3.5 6 9.5 6a9 9 0 004.4-1.1M9.9 9.9a2.8 2.8 0 004 4"/></svg>',
   copy:'<svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
   reset:'<svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 102.4-5.7M4 4v4.5h4.5"/></svg>',
   trash:'<svg class="i" viewBox="0 0 24 24"><path d="M4.5 7h15M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 008.5 21h7a1.5 1.5 0 001.5-1.5L18 7M9 7V4.5h6V7"/></svg>',
@@ -261,8 +263,7 @@ function renderDeck(){
       <button class="mode" data-act="startCard"><span class="tile">${ICON.cards}</span><b>カード</b><small>めくって覚える</small></button>
       <button class="mode" data-act="setup"><span class="tile">${ICON.quiz}</span><b>テスト</b><small>4択・入力</small></button>
     </section>
-    <div class="listbar"><label class="search">${ICON.search}<input id="q" type="search" placeholder="表・裏・メモを検索" value="${esc(view.q||'')}" autocomplete="off"></label>
-      <button class="toggle ${prefs.red?'on':''}" data-act="red" aria-pressed="${prefs.red}">赤シート</button></div>
+    <div class="listbar"><label class="search">${ICON.search}<input id="q" type="search" placeholder="表・裏・メモを検索" value="${esc(view.q||'')}" autocomplete="off"></label></div>
     <div class="chiprow"><span class="chiplbl">表示設定</span><div class="chips">${FILTERS.map(([k,l])=>`<button class="chip ${f===k?'on':''}" data-act="filter" data-f="${k}">${l}<i>${cnt(k)}</i></button>`).join('')}</div></div>
     <div class="chiprow"><span class="chiplbl">並べ替え</span><div class="chips">${SORTS.map(([k,l])=>`<button class="chip ${deckSort()===k?'on':''}" data-act="sortBy" data-s="${k}">${k==='shuffle'?ICON.shuffle:''}${l}</button>`).join('')}</div></div>
     <div id="wordlist">${listHTML(d)}</div>
@@ -282,8 +283,25 @@ function listHTML(d){
   const list=visibleWords(d),so=deckSort();
   if(!d.words.length)return`<div class="words"><div class="nolist">まだ単語がありません。<br>下のボタンから追加しましょう。<br>Excelやスプレッドシートからの貼り付けもOK。</div></div>`;
   if(!list.length)return`<div class="words"><div class="nolist">該当する単語はありません</div></div>`;
-  return`${so==='shuffle'?`<div class="sorthint">${ICON.shuffle}シャッフル表示中 ・ もう一度押すと並べ直し（保存された順番は変わりません）</div>`:so!=='default'?`<div class="sorthint">表の文字で${so==='asc'?'五十音・アルファベット順':'五十音・アルファベットの逆順'}に表示中（漢字は読みではなく文字の順） ・ 保存された順番は変わりません</div>`:list.length>1?`<div class="sorthint">${ICON.grip}をドラッグ（スマホは行を長押し）で並び替え</div>`:''}<ul class="words ${prefs.red?'redsheet':''} ${so!=='default'?'nosort':''}" id="wl">${list.map(w=>`<li class="word" data-act="editWord" data-id="${w.id}">${so!=='default'?'':`<span class="grip" data-act="noop" aria-label="並び替え">${ICON.grip}</span>`}<span class="dot ${w.mas?'done':weak(w)?'weak':''}"></span><div class="wt"><b>${w.t?esc(w.t):tblHas(w.tt)?`<span class="muted-lbl">${esc(tblSum(w.tt))}</span>`:'<span class="muted-lbl">（写真）</span>'}${tblHas(w.tt)||tblHas(w.mt)?'<span class="tbtag">テーブル</span>':''}</b><span class="mean" data-act="reveal">${w.m?esc(w.m):tblHas(w.mt)?esc(tblSum(w.mt)):'（写真）'}</span>${w.n?`<small>${esc(w.n)}</small>`:''}</div>${(w.ti||w.mi)?`<img class="thumb ${w.ti?'':'mth'}" src="${esc(src(w.ti||w.mi))}" alt="" loading="lazy">`:''}<button class="star ${w.star?'on':''}" data-act="star" data-id="${w.id}" aria-label="チェック">${ICON.star}</button></li>`).join('')}</ul>`;
+  const hint=so==='shuffle'?`<div class="sorthint">${ICON.shuffle}シャッフル表示中 ・ もう一度押すと並べ直し（保存された順番は変わりません）</div>`:so!=='default'?`<div class="sorthint">表の文字で${so==='asc'?'五十音・アルファベット順':'五十音・アルファベットの逆順'}に表示中（漢字は読みではなく文字の順） ・ 保存された順番は変わりません</div>`:list.length>1?`<div class="sorthint">行を長押しで並び替え</div>`:'';
+  if(view.edit)return`${wtoolsHTML(d,list)}${hint}<ul class="words ${so!=='default'?'nosort':''}" id="wl">${list.map(w=>`<li class="word" data-act="editWord" data-id="${w.id}"><span class="dot ${w.mas?'done':weak(w)?'weak':''}"></span><div class="wt"><b>${w.t?esc(w.t):tblHas(w.tt)?`<span class="muted-lbl">${esc(tblSum(w.tt))}</span>`:'<span class="muted-lbl">（写真）</span>'}${tblHas(w.tt)||tblHas(w.mt)?'<span class="tbtag">テーブル</span>':''}</b><span class="mean">${w.m?esc(w.m):tblHas(w.mt)?esc(tblSum(w.mt)):'（写真）'}</span>${w.n?`<small>${esc(w.n)}</small>`:''}</div>${(w.ti||w.mi)?`<img class="thumb ${w.ti?'':'mth'}" src="${esc(src(w.ti||w.mi))}" alt="" loading="lazy">`:''}<button class="star ${w.star?'on':''}" data-act="star" data-id="${w.id}" aria-label="チェック">${ICON.star}</button></li>`).join('')}</ul>`;
+  const pos=new Map(d.words.map((w,i)=>[w.id,i+1])),nw=String(d.words.length).length;
+  return`${wtoolsHTML(d,list)}${hint}<ul class="words w2list ${so!=='default'?'nosort':''}" id="wl" style="--nw:${nw}">${list.map(w=>`<li class="word w2" data-id="${w.id}"><span class="wno ${w.mas?'ok':weak(w)?'ng':''}">${pos.get(w.id)}</span><button type="button" class="c2 ${isHid(w.id,'t')?'hid':''}" data-act="cell" data-s="t">${cellHTML(w,'t')}</button><button type="button" class="c2 ${isHid(w.id,'m')?'hid':''}" data-act="cell" data-s="m">${cellHTML(w,'m')}</button></li>`).join('')}</ul>`;
 }
+/* two-column list: tap a cell to show / hide it; the buttons above hide or show a whole column */
+const isHid=(id,s)=>{const o=view.ov&&view.ov[id+':'+s];return o!==undefined?o:!!(view.colHide&&view.colHide[s])};
+function cellHTML(w,s){const t=s==='t'?w.t:w.m,tb=s==='t'?w.tt:w.mt,im=s==='t'?w.ti:w.mi;let c='';
+  if(im)c+=`<img class="cthumb" src="${esc(src(im))}" alt="" loading="lazy">`;
+  if(t)c+=`<span class="ctx">${esc(t)}${tblHas(tb)?'<span class="tbtag">テーブル</span>':''}</span>`;
+  else if(tblHas(tb))c+=`<span class="ctx muted-lbl"><span class="tbtag">テーブル</span>${esc(tblSum(tb))}</span>`;
+  else if(im)c+='<span class="ctx muted-lbl">写真</span>';else c+='<span class="ctx muted-lbl">—</span>';
+  return c}
+function wtoolsHTML(d,list){
+  if(view.edit)return`<div class="wtools" id="wtools"><span class="wthint">タップで編集 ・ ☆でチェック</span><button type="button" class="wtb edit on" data-act="editMode">${ICON.check}完了</button></div>`;
+  const all=s=>list.every(w=>!isHid(w.id,s)),b=(s,n)=>{const a=all(s);return`<button type="button" class="wtb ${a?'':'off'}" data-act="colHide" data-s="${s}" aria-pressed="${!a}">${a?ICON.eye:ICON.eyeOff}<span>${a?n+'を隠す':n+'を表示'}</span></button>`};
+  return`<div class="wtools" id="wtools">${b('t','表')}${b('m','裏')}<button type="button" class="wtb edit" data-act="editMode">${ICON.edit}編集</button></div>`}
+function refreshList(){const d=cur(),el=$('#wordlist');if(d&&el)el.innerHTML=listHTML(d)}
+function refreshTools(){const d=cur(),el=$('#wtools');if(d&&el)el.outerHTML=wtoolsHTML(d,visibleWords(d))}
 
 /* ---------- study ---------- */
 function sizeCls(t){const lines=String(t).split('\n'),n=Math.max(...lines.map(l=>[...l].length)),k=lines.length,tot=[...t].length;return tot>60||k>=4||n>40?'xs':k===3||n>22||tot>40?'s':k===2||n>11?'m':''}
@@ -700,6 +718,12 @@ const ACT={
   sortBy(el){const s=el.dataset.s;if(s==='shuffle'){const again=deckSort()==='shuffle';view.shuf=shuffle(cur().words.map(w=>w.id));if(again)toast('シャッフルしました')}
     else{prefs.deckSort=Object.assign({},prefs.deckSort,{[view.id]:s});if(s==='default')delete prefs.deckSort[view.id];savePrefs()}
     view.sort=s;render()},
+  cell(el){const li=el.closest('.word'),d=cur();if(!li||!d)return;const s=el.dataset.s,id=li.dataset.id,hide=!isHid(id,s);
+    view.ov=view.ov||{};view.ov[id+':'+s]=hide;el.classList.toggle('hid',hide);refreshTools();
+    if(!hide){const w=d.words.find(x=>x.id===id),t=w&&(s==='t'?w.t:w.m);if(t)speak(t,false,d.lang?d.lang[s]:'auto')}},
+  colHide(el){const d=cur();if(!d)return;const s=el.dataset.s,list=visibleWords(d),all=list.every(w=>!isHid(w.id,s));
+    view.colHide=view.colHide||{};view.colHide[s]=all;if(view.ov)for(const k of Object.keys(view.ov))if(k.endsWith(':'+s))delete view.ov[k];refreshList()},
+  editMode(){view.edit=!view.edit;refreshList()},
   reveal(el,e){if(!prefs.red){ACT.editWord(el.closest('.word'));return}el.closest('.word').classList.toggle('rv')},
   editWord(el){openWordModal(el.dataset.id)},
   statList(el){openStatList(el.dataset.val)},
